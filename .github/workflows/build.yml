@@ -7,6 +7,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fix names that end with a space
+        run: |
+          find app -depth -name '* ' | while IFS= read -r p; do
+            d=$(dirname "$p"); b=$(basename "$p"); n="${b% }"
+            if [ -d "$p" ]; then
+              mkdir -p "$d/$n"; cp -a "$p"/. "$d/$n"/; rm -rf "$p"
+            else
+              mv -f "$p" "$d/$n"
+            fi
+          done
+          find app/src/main/res -type f
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -14,7 +27,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      # The wrapper JAR is a binary file, so it is generated here instead of committed.
       - run: gradle wrapper --gradle-version 8.7
       - run: ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
