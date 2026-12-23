@@ -31,6 +31,7 @@ class QuizService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        Thread { BookIndex.load(this@QuizService) }.start()
         if (getSharedPreferences("quiz", MODE_PRIVATE).getBoolean("bubble", false)) showBubble()
     }
 
@@ -114,9 +115,12 @@ class QuizService : AccessibilityService() {
 
         showCard("Thinking…", x, y)
         val id = requestId
-        GeminiClient.ask(key, text) { result ->
-            main.post { if (id == requestId) card?.text = "$result\n\n(tap to close)" }
-        }
+        Thread {
+            val excerpts = BookIndex.search(this@QuizService, text)
+            GeminiClient.ask(key, text, excerpts) { result ->
+                main.post { if (id == requestId) card?.text = "$result\n\n(tap to close)" }
+            }
+        }.start()
     }
 
     @SuppressLint("InflateParams")

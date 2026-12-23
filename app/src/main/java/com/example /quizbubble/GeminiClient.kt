@@ -15,19 +15,30 @@ import java.util.concurrent.TimeUnit
 object GeminiClient {
     // If you get a 404 or 429, change only this line to another free model.
     private const val MODEL = "gemini-3.5-flash-lite"
-    private const val PROMPT = "Read the quiz question and options from this screen text. " +
+
+    private const val BOOK_PROMPT =
+        "You answer quiz questions about a novel using ONLY the BOOK EXCERPTS given. " +
+        "Read the quiz question and options from the SCREEN TEXT. " +
+        "Reply ONLY with the correct option letter/number and the short answer in under 10 words. " +
+        "If the excerpts do not contain the answer, reply 'Not in books' and then your best guess after a '?'."
+
+    private const val PLAIN_PROMPT =
+        "Read the quiz question and options from this screen text. " +
         "Reply ONLY with the correct option letter/number and the short answer in under 10 words."
 
-    private val http = OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
 
     /** onResult runs on a background thread. */
-    fun ask(apiKey: String, screenText: String, onResult: (String) -> Unit) {
+    fun ask(apiKey: String, screenText: String, excerpts: String, onResult: (String) -> Unit) {
+        val system = if (excerpts.isEmpty()) PLAIN_PROMPT else BOOK_PROMPT
+        val user = if (excerpts.isEmpty()) screenText
+            else "BOOK EXCERPTS:\n$excerpts\n\nSCREEN TEXT:\n$screenText"
         val body = JSONObject()
             .put("system_instruction", JSONObject()
-                .put("parts", JSONArray().put(JSONObject().put("text", PROMPT))))
+                .put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", JSONArray().put(JSONObject()
                 .put("role", "user")
-                .put("parts", JSONArray().put(JSONObject().put("text", screenText)))))
+                .put("parts", JSONArray().put(JSONObject().put("text", user)))))
             .put("generationConfig", JSONObject()
                 .put("temperature", 0)
                 .put("maxOutputTokens", 512))
