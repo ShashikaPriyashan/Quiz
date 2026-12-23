@@ -109,16 +109,27 @@ class QuizService : AccessibilityService() {
     private fun answer(x: Int, y: Int) {
         hideCard()
         val key = getSharedPreferences("quiz", MODE_PRIVATE).getString("key", "").orEmpty()
-        if (key.isEmpty()) return toast("Save your Gemini API key first")
         val text = readScreen()
         if (text.isEmpty()) return toast("No readable text on this screen")
 
         showCard("Thinking…", x, y)
         val id = requestId
         Thread {
-            val excerpts = BookIndex.search(this@QuizService, text)
-            GeminiClient.ask(key, text, excerpts) { result ->
-                main.post { if (id == requestId) card?.text = "$result\n\n(tap to close)" }
+            val ctx = this@QuizService
+            fun show(t: String) = main.post { if (id == requestId) card?.text = "$t\n\n(tap to close)" }
+            if (!BookIndex.isReady() && BookIndex.bookCount(ctx) > 0) show("Loading books (first time only)…")
+            if (key.isEmpty()) {
+                show(BookIndex.answerOffline(ctx, text))
+            } else {
+                // 1) instant answer from the books, 2) replace it when Gemini answers
+                val quick = BookIndex.answerOffline(ctx, text)
+                show("$quick\n(quick guess, checking AI…)")
+                val excerpts = BookIndex.search(ctx, text)
+                GeminiClient.ask(key, text, excerpts) { result ->
+                    val failed = listOf("API error", "Network error", "Free limit", "Error:")
+                        .any { result.startsWith(it) }
+                    show(if (failed) "$quick\n(AI failed, books only)" else result)
+                }
             }
         }.start()
     }

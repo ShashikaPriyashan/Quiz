@@ -26,7 +26,7 @@ object GeminiClient {
         "Read the quiz question and options from this screen text. " +
         "Reply ONLY with the correct option letter/number and the short answer in under 10 words."
 
-    private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(6, TimeUnit.SECONDS).build()
 
     /** onResult runs on a background thread. */
     fun ask(apiKey: String, screenText: String, excerpts: String, onResult: (String) -> Unit) {
