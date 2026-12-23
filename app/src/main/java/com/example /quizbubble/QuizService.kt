@@ -108,13 +108,13 @@ class QuizService : AccessibilityService() {
     private fun answer(x: Int, y: Int) {
         hideCard()
         val key = getSharedPreferences("quiz", MODE_PRIVATE).getString("key", "").orEmpty()
-        if (key.isEmpty()) return toast("Save your Groq API key first")
+        if (key.isEmpty()) return toast("Save your Gemini API key first")
         val text = readScreen()
         if (text.isEmpty()) return toast("No readable text on this screen")
 
         showCard("Thinking…", x, y)
         val id = requestId
-        GroqClient.ask(key, text) { result ->
+        GeminiClient.ask(key, text) { result ->
             main.post { if (id == requestId) card?.text = "$result\n\n(tap to close)" }
         }
     }
