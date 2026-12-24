@@ -2,30 +2,46 @@ package com.example.quizbubble
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 
 class MainActivity : Activity() {
     private val pickCode = 42
-    private lateinit var status: TextView
+    private lateinit var stKey: TextView
+    private lateinit var stAcc: TextView
+    private lateinit var stBooks: TextView
+    private lateinit var stBank: TextView
+    private lateinit var key: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         val prefs = getSharedPreferences("quiz", MODE_PRIVATE)
-        val key = findViewById<EditText>(R.id.apiKey)
-        status = findViewById(R.id.status)
+        key = findViewById(R.id.apiKey)
+        stKey = findViewById(R.id.stKey)
+        stAcc = findViewById(R.id.stAcc)
+        stBooks = findViewById(R.id.stBooks)
+        stBank = findViewById(R.id.stBank)
         key.setText(prefs.getString("key", ""))
-        updateStatus()
+
+        val swAi = findViewById<Switch>(R.id.swAi)
+        val swProof = findViewById<Switch>(R.id.swProof)
+        swAi.isChecked = prefs.getBoolean("ai", true)
+        swProof.isChecked = prefs.getBoolean("evidence", true)
+        swAi.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("ai", on).apply() }
+        swProof.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("evidence", on).apply() }
 
         findViewById<Button>(R.id.save).setOnClickListener {
             prefs.edit().putString("key", key.text.toString().trim()).apply()
             toast("Saved")
+            updateStatus()
         }
         findViewById<Button>(R.id.importBook).setOnClickListener {
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -36,6 +52,10 @@ class MainActivity : Activity() {
         }
         findViewById<Button>(R.id.clearBooks).setOnClickListener {
             BookIndex.clear(this)
+            updateStatus()
+        }
+        findViewById<Button>(R.id.clearBank).setOnClickListener {
+            KnowledgeBank.clear(this)
             updateStatus()
         }
         findViewById<Button>(R.id.accessibility).setOnClickListener {
@@ -53,14 +73,19 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        updateStatus()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != pickCode || resultCode != RESULT_OK || data == null) return
-        val uris = mutableListOf<android.net.Uri>()
+        val uris = mutableListOf<Uri>()
         data.data?.let { uris.add(it) }
         data.clipData?.let { c -> for (i in 0 until c.itemCount) uris.add(c.getItemAt(i).uri) }
-        status.text = "Importing…"
+        stBooks.text = "⏳ Importing books…"
         Thread {
             val dir = File(filesDir, "books").apply { mkdirs() }
             for (u in uris) {
@@ -80,7 +105,12 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatus() {
-        status.text = "Books loaded: ${BookIndex.bookCount(this)} (.txt only)"
+        val saved = getSharedPreferences("quiz", MODE_PRIVATE).getString("key", "").orEmpty()
+        stKey.text = if (saved.isNotEmpty()) "✅ API key saved" else "⚪ No API key (offline mode)"
+        stAcc.text = if (QuizService.instance != null) "✅ Accessibility service on" else "❌ Accessibility service off"
+        val n = BookIndex.bookCount(this)
+        stBank.text = "🧠 Knowledge bank: ${KnowledgeBank.count(this)} saved answers"
+        stBooks.text = if (n > 0) "✅ Books loaded: $n" else "❌ No books imported"
     }
 
     private fun toast(message: String) =

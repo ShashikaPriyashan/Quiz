@@ -14,6 +14,8 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
@@ -26,7 +28,10 @@ class QuizService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var bubble: View? = null
-    private var card: TextView? = null
+    private var card: View? = null
+    private var cardText: TextView? = null
+    private var curOpts: Map<String, String> = emptyMap()
+    private var curQ: String = ""
     private var requestId = 0
 
     override fun onServiceConnected() {
@@ -104,11 +109,15 @@ class QuizService : AccessibilityService() {
         requestId++ // ignore any reply still in flight
         card?.let { windowManager.removeView(it) }
         card = null
+        cardText = null
     }
 
     private fun answer(x: Int, y: Int) {
         hideCard()
-        val key = getSharedPreferences("quiz", MODE_PRIVATE).getString("key", "").orEmpty()
+        val prefs = getSharedPreferences("quiz", MODE_PRIVATE)
+        val key = prefs.getString("key", "").orEmpty()
+        val useAi = key.isNotEmpty() && prefs.getBoolean("ai", true)
+        val ev = prefs.getBoolean("evidence", true)
         val text = readScreen()
         if (text.isEmpty()) return toast("No readable text on this screen")
 
@@ -116,13 +125,21 @@ class QuizService : AccessibilityService() {
         val id = requestId
         Thread {
             val ctx = this@QuizService
-            fun show(t: String) = main.post { if (id == requestId) card?.text = "$t\n\n(tap to close)" }
+            fun show(t: String) = main.post { if (id == requestId) cardText?.text = t }
+            val (q, opts) = BookIndex.parse(text)
+            curQ = q
+            curOpts = opts
+            val hit = KnowledgeBank.lookup(ctx, q, opts)
+            if (hit != null) {
+                show("$hit. ${opts[hit]}\n(from your bank ✅)")
+                return@Thread
+            }
             if (!BookIndex.isReady() && BookIndex.bookCount(ctx) > 0) show("Loading books (first time only)…")
-            if (key.isEmpty()) {
-                show(BookIndex.answerOffline(ctx, text))
+            if (!useAi) {
+                show(BookIndex.answerOffline(ctx, text, ev))
             } else {
                 // 1) instant answer from the books, 2) replace it when Gemini answers
-                val quick = BookIndex.answerOffline(ctx, text)
+                val quick = BookIndex.answerOffline(ctx, text, ev)
                 show("$quick\n(quick guess, checking AI…)")
                 val excerpts = BookIndex.search(ctx, text)
                 GeminiClient.ask(key, text, excerpts) { result ->
@@ -136,12 +153,38 @@ class QuizService : AccessibilityService() {
 
     @SuppressLint("InflateParams")
     private fun showCard(message: String, x: Int, y: Int) {
-        val view = LayoutInflater.from(this).inflate(R.layout.answer_card, null) as TextView
-        view.text = message
-        view.setOnClickListener { hideCard() }
-        val lp = params(x, y).apply { width = (240 * resources.displayMetrics.density).toInt() }
+        val view = LayoutInflater.from(this).inflate(R.layout.answer_card, null)
+        val answerView = view.findViewById<TextView>(R.id.answerText)
+        val actions = view.findViewById<LinearLayout>(R.id.actions)
+        answerView.text = message
+        view.findViewById<View>(R.id.btnClose).setOnClickListener { hideCard() }
+        view.findViewById<View>(R.id.btnSave).setOnClickListener {
+            val letter = Regex("^\\(?([A-Da-d1-4])\\b").find(answerView.text.toString())
+                ?.groupValues?.get(1)?.uppercase()
+            val ans = curOpts[letter]
+            if (ans != null) {
+                KnowledgeBank.save(this, curQ, ans)
+                answerView.text = "Saved to bank ✅\n$letter. $ans"
+                actions.visibility = View.GONE
+            } else toast("Nothing to save")
+        }
+        view.findViewById<View>(R.id.btnFix).setOnClickListener {
+            actions.removeAllViews()
+            for ((label, ans) in curOpts) {
+                val b = Button(this)
+                b.text = label
+                b.setOnClickListener {
+                    KnowledgeBank.save(this, curQ, ans)
+                    answerView.text = "Saved to bank ✅\n$label. $ans"
+                    actions.visibility = View.GONE
+                }
+                actions.addView(b)
+            }
+        }
+        val lp = params(x, y).apply { width = (260 * resources.displayMetrics.density).toInt() }
         windowManager.addView(view, lp)
         card = view
+        cardText = answerView
     }
 
     private fun readScreen(): String {

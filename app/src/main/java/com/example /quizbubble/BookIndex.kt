@@ -39,8 +39,16 @@ object BookIndex {
 
     fun invalidate() = synchronized(this) { ready = false }
 
+    private fun stem(w: String): String = when {
+        w.length > 5 && w.endsWith("ing") -> w.dropLast(3)
+        w.length > 4 && w.endsWith("ed") -> w.dropLast(2)
+        w.length > 4 && w.endsWith("es") -> w.dropLast(2)
+        w.length > 3 && w.endsWith("s") && !w.endsWith("ss") -> w.dropLast(1)
+        else -> w
+    }
+
     private fun tokens(s: String): Set<String> =
-        Regex("[a-z0-9']+").findAll(s.lowercase()).map { it.value.trim('\'') }
+        Regex("[a-z0-9']+").findAll(s.lowercase()).map { stem(it.value.trim('\'')) }
             .filter { it.length > 2 && it !in STOP }.toSet()
 
     @Synchronized
@@ -98,10 +106,8 @@ object BookIndex {
         return ln(1.0 + n.toDouble() / c).toFloat()
     }
 
-    /** No-internet answer: picks the option that best matches the top book passages. */
-    fun answerOffline(ctx: Context, screen: String): String {
-        load(ctx)
-        if (chunks.isEmpty()) return "Import a book first (no API key needed)."
+    /** Splits screen text into the question and its options (label -> text). */
+    fun parse(screen: String): Pair<String, LinkedHashMap<String, String>> {
         val lines = screen.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val optRe = Regex("^\\(?([A-Da-d1-4])[.):\\-]\\s*(.+)$")
         val opts = LinkedHashMap<String, String>()
@@ -120,28 +126,51 @@ object BookIndex {
             }
         }
         val question = rest.joinToString(" ").take(600)
-        val top = searchScored(ctx, question, 8)
-        if (top.isEmpty()) return "Not found in books."
-        if (opts.size < 2) return "Best passage:\n" + top[0].first.trim().take(220)
+        return question to opts
+    }
 
-        val maxScore = top[0].second
-        var bestKey = ""
-        var best = 0f
-        for ((label, text) in opts) {
-            val toks = tokens(text)
-            val phrase = text.lowercase().trim()
-            var total = 0f
-            for ((chunk, sc) in top) {
-                val low = chunk.lowercase()
-                val chunkToks = tokens(chunk)
-                var hit = 0f
-                for (t in toks) if (t in chunkToks) hit += idf(t)
-                if (phrase.length > 2 && low.contains(phrase)) hit += 2f
-                total += hit * (sc / maxScore)
-            }
-            if (total > best) { best = total; bestKey = label }
+    /** No-internet answer: scores each option against book passages found for question + option. */
+    fun answerOffline(ctx: Context, screen: String, evidence: Boolean = true): String {
+        load(ctx)
+        if (chunks.isEmpty()) return "Import a book first."
+        val (question, opts) = parse(screen)
+        val qTok = tokens(question)
+        if (opts.size < 2) {
+            val top = searchScored(ctx, question, 1)
+            return if (top.isEmpty()) "Not found in books." else "Best passage:\n" + top[0].first.trim().take(220)
         }
-        if (best <= 0f) return "Not found in books."
-        return "$bestKey. ${opts[bestKey]}\n(offline guess)"
+        val negated = Regex("\\b(not|except|never|incorrect|false)\\b").containsMatchIn(question.lowercase())
+        val scores = LinkedHashMap<String, Float>()
+        val proof = HashMap<String, String>()
+        for ((label, text) in opts) {
+            val all = tokens(text)
+            val oTok = (all - qTok).ifEmpty { all }
+            val phrase = text.lowercase().trim()
+            var best = 0f
+            var bestChunk = ""
+            for ((chunk, _) in searchScored(ctx, "$question $text", 3)) {
+                val ct = tokens(chunk)
+                var sc = 0f
+                for (t in qTok) if (t in ct) sc += idf(t)
+                for (t in oTok) if (t in ct) sc += 2f * idf(t)
+                if (phrase.length > 2 && chunk.lowercase().contains(phrase)) sc += 3f
+                if (sc > best) { best = sc; bestChunk = chunk }
+            }
+            scores[label] = best
+            proof[label] = bestChunk
+        }
+        val ranked = scores.entries.sortedByDescending { it.value }
+        if (ranked[0].value <= 0f) return "Not found in books."
+        val pick = if (negated) ranked.last() else ranked[0]
+        val sure = ranked.size > 1 && ranked[0].value >= 1.4f * ranked[1].value
+        val tag = if (negated) "NOT-question" else if (sure) "sure" else "unsure"
+        var out = "${pick.key}. ${opts[pick.key]}\n(offline, $tag)"
+        if (evidence) {
+            val pt = tokens(opts[pick.key].orEmpty())
+            val line = proof[pick.key].orEmpty().lines()
+                .maxByOrNull { l -> tokens(l).count { it in pt } }?.trim().orEmpty()
+            if (line.isNotEmpty()) out += "\nBook: " + line.take(140)
+        }
+        return out
     }
 }

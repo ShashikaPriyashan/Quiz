@@ -2,36 +2,65 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="#F2F4F8"
     android:fitsSystemWindows="true">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
-        <EditText android:id="@+id/apiKey"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Gemini API key" android:inputType="textPassword" />
-        <Button android:id="@+id/save"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Save key" />
-        <TextView android:id="@+id/status"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:paddingTop="12dp" android:paddingBottom="4dp"
-            android:text="Books loaded: 0" />
-        <Button android:id="@+id/importBook"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Import book (.txt)" />
-        <Button android:id="@+id/clearBooks"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Remove all books" />
-        <Button android:id="@+id/accessibility"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Open Accessibility Settings" />
-        <Button android:id="@+id/start"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Start bubble" />
-        <Button android:id="@+id/stop"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Stop bubble" />
+        android:padding="16dp">
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Quiz Bubble" android:textSize="28sp" android:textStyle="bold"
+            android:textColor="#0D47A1" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Answers from your own books" android:textColor="#607D8B" />
+
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="STATUS" />
+            <TextView android:id="@+id/stKey" style="@style/Line" />
+            <TextView android:id="@+id/stAcc" style="@style/Line" />
+            <TextView android:id="@+id/stBooks" style="@style/Line" />
+            <TextView android:id="@+id/stBank" style="@style/Line" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="GEMINI API KEY (optional)" />
+            <EditText android:id="@+id/apiKey"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:hint="Paste key here" android:inputType="textPassword" />
+            <Button android:id="@+id/save" style="@style/Btn"
+                android:drawableStart="@drawable/ic_key" android:text="Save key" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="BOOKS (.txt)" />
+            <Button android:id="@+id/importBook" style="@style/Btn"
+                android:drawableStart="@drawable/ic_book" android:text="Import books" />
+            <Button android:id="@+id/clearBooks" style="@style/BtnOutline"
+                android:drawableStart="@drawable/ic_delete" android:text="Remove all books" />
+            <Button android:id="@+id/clearBank" style="@style/BtnOutline"
+                android:drawableStart="@drawable/ic_delete" android:text="Clear knowledge bank" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="OPTIONS" />
+            <Switch android:id="@+id/swAi"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:text="Use Gemini AI to confirm answer" />
+            <Switch android:id="@+id/swProof"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:text="Show book proof under answer" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/CardTitle" android:text="BUBBLE" />
+            <Button android:id="@+id/accessibility" style="@style/Btn"
+                android:drawableStart="@drawable/ic_access" android:text="Open Accessibility Settings" />
+            <Button android:id="@+id/start" style="@style/Btn"
+                android:drawableStart="@drawable/ic_play" android:text="Start bubble" />
+            <Button android:id="@+id/stop" style="@style/BtnOutline"
+                android:drawableStart="@drawable/ic_stop" android:text="Stop bubble" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>
